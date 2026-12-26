@@ -275,10 +275,10 @@ function vAccount(){
   const k=S.karigars.find(x=>x.id===S.acct);
   const list=S.entries.filter(e=>e.karigarId===k.id).sort((a,b)=>a.date===b.date?String(a.createdAt||'').localeCompare(String(b.createdAt||'')):a.date<b.date?-1:1);
   const t=totals(list,[k.id]);let fb=num(k.cfFine),mb=num(k.cfAmt);
-  const cfRow=(num(k.cfFine)||num(k.cfAmt))?'<tr class="cf"><td colspan="7" style="text-align:left"><b>Carry forward</b> <span style="color:var(--muted)">(opening balance)</span></td><td class="due">'+gw(k.cfFine)+'</td><td class="due">'+rsb(k.cfAmt)+'</td><td></td><td></td><td></td><td><b>'+g3(fb)+'</b></td><td><b>'+rs(mb)+'</b></td></tr>':'';
+  const cfRow=(num(k.cfFine)||num(k.cfAmt))?'<tr class="cf" data-act="editCf" data-id="'+esc(k.id)+'" tabindex="0"><td colspan="7" style="text-align:left"><b>Carry forward</b> <span style="color:var(--muted)">(opening balance)</span></td><td class="due">'+gw(k.cfFine)+'</td><td class="due">'+rsb(k.cfAmt)+'</td><td></td><td></td><td></td><td><b>'+g3(fb)+'</b></td><td><b>'+rs(mb)+'</b></td></tr>':'';
   $('#view').innerHTML='<div class="acct"><button class="btn small" data-tab="karigars">← All karigars</button>'+
   '<div class="ahead"><div><h2 class="big">'+esc(k.name)+'</h2><p class="sub">'+esc(kSummary(k))+(k.phone?' · '+esc(k.phone):'')+(k.notes?' · '+esc(k.notes):'')+'</p></div>'+
-  '<div class="row"><button class="btn primary" data-act="newEntry" data-k="'+esc(k.id)+'">+ Entry for '+esc(k.name)+'</button><button class="btn" data-act="editKarigar" data-id="'+esc(k.id)+'">Edit karigar</button>'+(dl?'<button class="btn" data-act="exportAcct">Download CSV</button>':'')+'</div></div>'+
+  '<div class="row"><button class="btn primary" data-act="newEntry" data-k="'+esc(k.id)+'">+ Entry for '+esc(k.name)+'</button><button class="btn" data-act="editCf" data-id="'+esc(k.id)+'">Carry forward</button><button class="btn" data-act="editKarigar" data-id="'+esc(k.id)+'">Edit karigar</button>'+(dl?'<button class="btn" data-act="exportAcct">Download CSV</button>':'')+'</div></div>'+
   '<div class="stats">'+statRow(t,'','<div class="stat"><b>'+g3(t.net)+' g</b><span>Net weight received · '+t.n+(t.n===1?' entry':' entries')+'</span></div>')+'</div>'+
   (list.length||cfRow?'<div class="scroll"><table><thead><tr><th>Date</th><th>Item</th><th>Gross wt (g)</th><th>Other wt (g)</th><th>Net wt (g)</th><th>Purity %</th><th class="lab">Labour and other charges</th><th>Fine to give (g)</th><th>Amount to give</th><th>Cash given</th><th>RTGS given</th><th>Fine given (g)</th><th>Fine balance (g)</th><th>₹ balance to pay</th></tr></thead><tbody>'+cfRow+
   list.map(e=>{fb+=pureDue(e)-fineOut(e);mb+=amtDue(e)-paidOf(e);
@@ -301,11 +301,16 @@ function karigarDlg(k){
   '<label class="f">Other charge name<input id="kf_ol" name="otherLabel" placeholder="e.g. Stone setting, hallmark" value="'+esc(k.otherLabel==null||k.otherLabel===0?'':k.otherLabel)+'"></label>'+
   '<label class="f">Other charge, flat ₹<input id="kf_or" name="otherRate" type="number" min="0" step="0.01" inputmode="decimal" value="'+esc(k.otherRate==null||k.otherRate===0?'':k.otherRate)+'"></label>'+
   '<label class="f">Usually settles fine gold by<select id="kf_rc" name="rateCut"><option value="">Gold given</option><option value="1"'+(k.rateCut?' selected':'')+'>Gold rate cut</option></select></label>'+
-  '<label class="f">Carry forward metal (fine g)<input id="kf_cff" name="cfFine" type="number" step="0.001" inputmode="decimal" placeholder="old balance of gold" value="'+esc(num(k.cfFine)?k.cfFine:'')+'"><span class="hint">Added to fine gold to give</span></label>'+
-  '<label class="f">Carry forward cash (₹)<input id="kf_cfa" name="cfAmt" type="number" step="1" inputmode="decimal" placeholder="old balance of cash" value="'+esc(num(k.cfAmt)?k.cfAmt:'')+'"><span class="hint">Added to ₹ to pay</span></label>'+
   '<label class="f wide">Notes<input id="kf_notes" name="notes" placeholder="e.g. bangles and chains, Zaveri Bazaar" value="'+esc(k.notes)+'"></label></fieldset>'+
   '<div id="kDel"></div><div class="acts" style="margin-top:12px">'+(k.id?'<button type="button" class="btn danger" data-act="askDelK" data-id="'+esc(k.id)+'">Delete</button>':'')+'<button class="btn primary">Save</button></div></form>');
   showBasis($('#kf_b'));
+}
+function cfDlg(k){
+  openDlg(head('Carry forward for '+k.name)+'<form data-form="cf" data-id="'+esc(k.id)+'"><fieldset>'+
+  '<label class="f">Carry forward metal (fine g)<input id="cf_f" name="cfFine" type="number" step="0.001" inputmode="decimal" placeholder="old balance of gold" value="'+esc(num(k.cfFine)?k.cfFine:'')+'"><span class="hint">Added to fine gold to give</span></label>'+
+  '<label class="f">Carry forward cash (₹)<input id="cf_a" name="cfAmt" type="number" step="1" inputmode="decimal" placeholder="old balance of cash" value="'+esc(num(k.cfAmt)?k.cfAmt:'')+'"><span class="hint">Added to ₹ to pay</span></label>'+
+  '</fieldset><p style="margin:10px 0 0;color:var(--muted);font-size:13px">The old balance this karigar starts with. It shows as the first line of the ledger, and the running balances continue from it.</p>'+
+  '<div class="acts" style="margin-top:12px"><button class="btn primary">Save</button></div></form>');
 }
 function entryDlg(e,kid){
   if(!e){e=Object.assign({date:todayISO(),karigarId:kid||S.fk||'',purity:'91.6',givenPurity:'99.5'},kDefaults(kid||S.fk))}
@@ -404,6 +409,7 @@ document.addEventListener('click',async ev=>{
   if(a==='close')closeDlg();
   else if(a==='newKarigar')karigarDlg();
   else if(a==='editKarigar')karigarDlg(S.karigars.find(k=>k.id===id));
+  else if(a==='editCf')cfDlg(S.karigars.find(k=>k.id===(id||S.acct)));
   else if(a==='newEntry')entryDlg(null,b.dataset.k);
   else if(a==='editEntry'){const e=S.entries.find(x=>x.id===id);if(e)entryDlg(Object.assign({},e))}
   else if(a==='pur'){$('#ef_pur').value=b.dataset.v;calc()}
@@ -446,12 +452,16 @@ document.addEventListener('submit',async ev=>{
   const btn=f.querySelector('button:not([type=button])');if(btn)btn.disabled=true;
   try{
     if(f.dataset.form==='entry')await saveEntry(f,false);
+    else if(f.dataset.form==='cf'){
+      const d=formData(f),id=f.dataset.id;
+      if(await w(()=>col('karigars').doc(id).update({cfFine:num(d.cfFine),cfAmt:num(d.cfAmt)}))){closeDlg();toast('Carry forward saved')}
+    }
     else if(f.dataset.form==='karigar'){
       const d=formData(f),id=f.dataset.id;
       if(!d.name){toast('Enter a name');return}
       if(S.karigars.some(k=>k.id!==id&&k.name.toLowerCase()===d.name.toLowerCase())){toast(d.name+' is already in the list');return}
       const wl=parseW(d.wastages);d.wastage=wl[0]||0;
-      const data={cfFine:num(d.cfFine),cfAmt:num(d.cfAmt),rateCut:d.rateCut==='1',wastages:useW(d.basis)?wl:[],name:d.name,phone:d.phone,notes:d.notes,payMode:d.payMode==='rtgs'?'rtgs':'cash',otherLabel:d.otherLabel,otherRate:num(d.otherRate),otherType:d.otherType||'pc',basis:d.basis,wastage:useW(d.basis)?num(d.wastage):0,makingRate:useM(d.basis)?num(d.makingRate):0,flatRate:d.basis==='slab'?num(d.flatRate):0,slabLimit:d.basis==='slab'?lim(d):3.5};
+      const data={rateCut:d.rateCut==='1',wastages:useW(d.basis)?wl:[],name:d.name,phone:d.phone,notes:d.notes,payMode:d.payMode==='rtgs'?'rtgs':'cash',otherLabel:d.otherLabel,otherRate:num(d.otherRate),otherType:d.otherType||'pc',basis:d.basis,wastage:useW(d.basis)?num(d.wastage):0,makingRate:useM(d.basis)?num(d.makingRate):0,flatRate:d.basis==='slab'?num(d.flatRate):0,slabLimit:d.basis==='slab'?lim(d):3.5};
       if(id?await w(()=>col('karigars').doc(id).update(data)):await w(()=>col('karigars').doc().set(Object.assign({createdAt:new Date().toISOString()},data)))){closeDlg();toast(id?'Saved':d.name+' added')}
     }
   }finally{if(btn&&document.body.contains(btn))btn.disabled=false}
