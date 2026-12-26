@@ -197,7 +197,8 @@ const OTHER={pc:'per piece',gram:'per gram',flat:'per entry'};
 const otherAmt=e=>num(e.net)?num(e.otherRate):0;
 const otherText=e=>num(e.otherRate)?(e.otherLabel||'Other')+' '+rs(e.otherRate)+' flat':'';
 const rcAmt=e=>num(e.rcFine)*num(e.rcRate)*(1+num(e.rcGst)/100);
-const amtDue=e=>labourAmt(e)+otherAmt(e)+rcAmt(e);
+const extraAmt=e=>num(e.extraCash);
+const amtDue=e=>labourAmt(e)+otherAmt(e)+extraAmt(e)+rcAmt(e);
 const fineOut=e=>pureGiven(e)+num(e.rcFine);
 const isRtgs=e=>e.payMode==='rtgs';
 const cashDue=e=>isRtgs(e)?0:amtDue(e);
@@ -205,10 +206,11 @@ const rtgsDue=e=>isRtgs(e)?amtDue(e):0;
 const modeTag=e=>'';
 const paidOf=e=>num(e.cashGiven)+num(e.rtgsGiven);
 const kName=id=>{const k=S.karigars.find(x=>x.id===id);return k?k.name:'(removed)'};
-function totals(list){
-  const t={otherWt:0,rc:0,rcFine:0,gross:0,net:0,pure:0,amt:0,other:0,cashGiven:0,rtgsGiven:0,pureGiven:0,n:list.length};
-  list.forEach(e=>{t.otherWt+=num(e.otherWt);t.gross+=num(e.gross);t.net+=num(e.net);t.pure+=pureDue(e);t.amt+=amtDue(e);t.other+=otherAmt(e);t.cashGiven+=num(e.cashGiven);t.rtgsGiven+=num(e.rtgsGiven);t.pureGiven+=fineOut(e);t.rc+=rcAmt(e);t.rcFine+=num(e.rcFine)});
-  t.pureBal=t.pure-t.pureGiven;t.paid=t.cashGiven+t.rtgsGiven;t.amtBal=t.amt-t.paid;return t;
+function totals(list,kids){
+  const t={cfFine:0,cfAmt:0,extra:0,otherWt:0,rc:0,rcFine:0,gross:0,net:0,pure:0,amt:0,other:0,cashGiven:0,rtgsGiven:0,pureGiven:0,n:list.length};
+  list.forEach(e=>{t.otherWt+=num(e.otherWt);t.gross+=num(e.gross);t.net+=num(e.net);t.pure+=pureDue(e);t.amt+=amtDue(e);t.other+=otherAmt(e);t.extra+=extraAmt(e);t.cashGiven+=num(e.cashGiven);t.rtgsGiven+=num(e.rtgsGiven);t.pureGiven+=fineOut(e);t.rc+=rcAmt(e);t.rcFine+=num(e.rcFine)});
+  (kids||[]).forEach(id=>{const k=S.karigars.find(x=>x.id===id);if(k){t.cfFine+=num(k.cfFine);t.cfAmt+=num(k.cfAmt)}});
+  t.pureBal=t.cfFine+t.pure-t.pureGiven;t.paid=t.cashGiven+t.rtgsGiven;t.amtBal=t.cfAmt+t.amt-t.paid;return t;
 }
 const statRow=(t,who,extra)=>'<div class="stat hi"><b>'+g3(t.pureBal)+' g</b><span>Fine gold still to give'+who+'</span></div>'+
   '<div class="stat hi"><b>'+rs(t.amtBal)+'</b><span>₹ still to pay'+who+', after cash and RTGS paid</span></div>'+
@@ -219,7 +221,7 @@ const rcNote=e=>num(e.rcFine)?'<br><small style="color:var(--muted)">incl. rate 
 const rtgsOf=e=>Array.isArray(e.rtgsList)&&e.rtgsList.length?e.rtgsList:(num(e.rtgsGiven)?[{date:e.date,amt:num(e.rtgsGiven),ref:e.rtgsRef||''}]:[]);
 const rtgsCell=e=>{const l=rtgsOf(e);return rsb(e.rtgsGiven)+l.map(r=>'<br><small style="color:var(--muted)">'+(l.length>1?rs(r.amt)+' · ':'')+esc(nice(r.date))+(r.ref?' · '+esc(r.ref):'')+'</small>').join('')};
 const rtgsRow=r=>'<div class="rrow"><label class="f">RTGS date<input type="date" data-k="date" value="'+esc(r.date||'')+'"></label><label class="f">Amount (₹)<input type="number" min="0" step="1" inputmode="decimal" data-k="amt" value="'+esc(num(r.amt)?r.amt:'')+'"></label><label class="f">UTR / ref<input data-k="ref" placeholder="optional" value="'+esc(r.ref||'')+'"></label><button type="button" class="btn small danger" data-act="delRtgs" aria-label="Remove this RTGS">✕</button></div>';
-const labCell=e=>'<td class="lab">'+(num(e.net)||labourAmt(e)?esc(rowLabour(e)):'')+(otherAmt(e)?'<br><small style="color:var(--muted)">+ '+esc(otherText(e))+'</small>':'')+'</td>';
+const labCell=e=>'<td class="lab">'+(num(e.net)||labourAmt(e)?esc(rowLabour(e)):'')+(otherAmt(e)?'<br><small style="color:var(--muted)">+ '+esc(otherText(e))+'</small>':'')+(extraAmt(e)?'<br><small style="color:var(--muted)">+ cash to give '+rs(extraAmt(e))+'</small>':'')+'</td>';
 
 function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>t.hidden=true,3000)}
 async function w(fn){try{await fn();return true}catch(e){if(!String(e&&e.message||e).includes('BAD_PIN'))toast('Could not save. Check your internet and try again.');return false}}
@@ -246,7 +248,7 @@ function vLedger(){
   }
   const fk=$('#fk');
   if(document.activeElement!==fk){fk.innerHTML='<option value="">All karigars</option>'+S.karigars.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(k=>'<option value="'+esc(k.id)+'"'+(k.id===S.fk?' selected':'')+'>'+esc(k.name)+'</option>').join('')}
-  const list=filtered(),t=totals(list);
+  const list=filtered(),t=totals(list,S.fk?[S.fk]:S.karigars.map(k=>k.id));
   const who=', '+(S.fk?esc(kName(S.fk)):'all karigars');
   $('#stats').innerHTML=statRow(t,who,'<div class="stat"><b>'+g3(t.net)+' g</b><span>Net weight received · '+t.n+' entries</span></div>');
   if(!S.karigars.length&&!S.entries.length){$('#ledgerBody').innerHTML='<div class="empty">No entries yet. Tap New entry and type a karigar name. A ledger is opened for each new name.</div>';return}
@@ -254,32 +256,33 @@ function vLedger(){
   $('#ledgerBody').innerHTML='<div class="scroll"><table><thead><tr><th>Date</th><th>Karigar</th><th>Item</th><th>Gross wt (g)</th><th>Other wt (g)</th><th>Net wt (g)</th><th>Purity %</th><th class="lab">Labour and other charges</th><th>Fine gold to give (g)</th><th>Amount to give</th><th>Cash given</th><th>RTGS given</th><th>Fine gold given (g)</th></tr></thead><tbody>'+
     list.map(e=>'<tr data-act="editEntry" data-id="'+esc(e.id)+'" tabindex="0"><td>'+nice(e.date)+'</td><td>'+esc(kName(e.karigarId))+'</td>'+itemCell(e)+'<td>'+gw(e.gross)+'</td><td>'+gw(e.otherWt)+'</td><td>'+gw(e.net)+'</td><td>'+(num(e.net)&&num(e.purity)?esc(e.purity):'')+'</td>'+labCell(e)+'<td class="due">'+gw(pureDue(e))+'</td><td class="due">'+rsb(amtDue(e))+rcNote(e)+'</td><td class="paid">'+rsb(e.cashGiven)+'</td><td class="paid">'+rtgsCell(e)+'</td><td class="paid">'+givenGold(e)+'</td></tr>').join('')+
     '</tbody><tfoot><tr><td colspan="3">Totals</td><td>'+g3(t.gross)+'</td><td>'+g3(t.otherWt)+'</td><td>'+g3(t.net)+'</td><td></td><td></td><td>'+g3(t.pure)+'</td><td>'+rs(t.amt)+'</td><td>'+rs(t.cashGiven)+'</td><td>'+rs(t.rtgsGiven)+'</td><td>'+g3(t.pureGiven)+'</td></tr>'+
-    '<tr><td colspan="13" style="text-align:left">Balance still to give: '+g3(t.pureBal)+' g fine gold · '+rs(t.amtBal)+' to pay ('+rs(t.amt)+' due − '+rs(t.cashGiven)+' cash − '+rs(t.rtgsGiven)+' RTGS)</td></tr></tfoot></table></div>';
+    '<tr><td colspan="13" style="text-align:left">Balance still to give: '+g3(t.pureBal)+' g fine gold · '+rs(t.amtBal)+' to pay ('+(t.cfFine||t.cfAmt?'carry forward '+g3(t.cfFine)+' g and '+rs(t.cfAmt)+' + ':'')+rs(t.amt)+' due − '+rs(t.cashGiven)+' cash − '+rs(t.rtgsGiven)+' RTGS)</td></tr></tfoot></table></div>';
 }
 function vKarigars(){
   const ks=S.karigars.slice().sort((a,b)=>a.name.localeCompare(b.name));
   if(!ks.length){$('#view').innerHTML='<div class="empty">No karigars yet. Type a new name in an entry, or <button class="btn small primary" data-act="newKarigar">+ Add karigar</button></div>';return}
-  const all=totals(S.entries);
+  const all=totals(S.entries,S.karigars.map(k=>k.id));
   $('#view').innerHTML='<div class="stats">'+statRow(all,', all karigars','<div class="stat"><b>'+ks.length+'</b><span>karigars</span></div>')+'</div>'+
-  '<div class="cards">'+ks.map(k=>{const t=totals(S.entries.filter(e=>e.karigarId===k.id));
+  '<div class="cards">'+ks.map(k=>{const t=totals(S.entries.filter(e=>e.karigarId===k.id),[k.id]);
     const last=S.entries.filter(e=>e.karigarId===k.id).reduce((m,e)=>e.date>m?e.date:m,'');
     return '<div class="card"><div><button class="nm linkbtn" data-act="openAcct" data-id="'+esc(k.id)+'">'+esc(k.name)+'</button><div class="sub">'+[kSummary(k),k.phone,k.notes,t.n+(t.n===1?' entry':' entries')+(last?', last '+nice(last):'')].filter(Boolean).map(esc).join(' · ')+'</div></div>'+
     '<div class="bal"><div><small>Fine gold</small><b>'+g3(t.pureBal)+' g</b></div><div><small>₹ to pay</small><b>'+rs(t.amtBal)+'</b></div></div>'+
     '<div class="row"><button class="btn small primary" data-act="newEntry" data-k="'+esc(k.id)+'">+ Entry</button><button class="btn small" data-act="openAcct" data-id="'+esc(k.id)+'">Open ledger</button><button class="btn small" data-act="editKarigar" data-id="'+esc(k.id)+'">Edit</button></div></div>'}).join('')+'</div>';
 }
-const kSummary=k=>'Labour: '+kBasisText(k)+(k.rateCut?' · settles by rate cut':'')+(otherText(k)?' · '+otherText(k):'');
+const kSummary=k=>'Labour: '+kBasisText(k)+(k.rateCut?' · settles by rate cut':'')+(otherText(k)?' · '+otherText(k):'')+(num(k.cfFine)||num(k.cfAmt)?' · carry forward '+g3(k.cfFine)+' g, '+rs(k.cfAmt):'');
 function vAccount(){
   const k=S.karigars.find(x=>x.id===S.acct);
   const list=S.entries.filter(e=>e.karigarId===k.id).sort((a,b)=>a.date===b.date?String(a.createdAt||'').localeCompare(String(b.createdAt||'')):a.date<b.date?-1:1);
-  const t=totals(list);let fb=0,mb=0;
+  const t=totals(list,[k.id]);let fb=num(k.cfFine),mb=num(k.cfAmt);
+  const cfRow=(num(k.cfFine)||num(k.cfAmt))?'<tr class="cf"><td colspan="7" style="text-align:left"><b>Carry forward</b> <span style="color:var(--muted)">(opening balance)</span></td><td class="due">'+gw(k.cfFine)+'</td><td class="due">'+rsb(k.cfAmt)+'</td><td></td><td></td><td></td><td><b>'+g3(fb)+'</b></td><td><b>'+rs(mb)+'</b></td></tr>':'';
   $('#view').innerHTML='<div class="acct"><button class="btn small" data-tab="karigars">← All karigars</button>'+
   '<div class="ahead"><div><h2 class="big">'+esc(k.name)+'</h2><p class="sub">'+esc(kSummary(k))+(k.phone?' · '+esc(k.phone):'')+(k.notes?' · '+esc(k.notes):'')+'</p></div>'+
   '<div class="row"><button class="btn primary" data-act="newEntry" data-k="'+esc(k.id)+'">+ Entry for '+esc(k.name)+'</button><button class="btn" data-act="editKarigar" data-id="'+esc(k.id)+'">Edit karigar</button>'+(dl?'<button class="btn" data-act="exportAcct">Download CSV</button>':'')+'</div></div>'+
   '<div class="stats">'+statRow(t,'','<div class="stat"><b>'+g3(t.net)+' g</b><span>Net weight received · '+t.n+(t.n===1?' entry':' entries')+'</span></div>')+'</div>'+
-  (list.length?'<div class="scroll"><table><thead><tr><th>Date</th><th>Item</th><th>Gross wt (g)</th><th>Other wt (g)</th><th>Net wt (g)</th><th>Purity %</th><th class="lab">Labour and other charges</th><th>Fine to give (g)</th><th>Amount to give</th><th>Cash given</th><th>RTGS given</th><th>Fine given (g)</th><th>Fine balance (g)</th><th>₹ balance to pay</th></tr></thead><tbody>'+
+  (list.length||cfRow?'<div class="scroll"><table><thead><tr><th>Date</th><th>Item</th><th>Gross wt (g)</th><th>Other wt (g)</th><th>Net wt (g)</th><th>Purity %</th><th class="lab">Labour and other charges</th><th>Fine to give (g)</th><th>Amount to give</th><th>Cash given</th><th>RTGS given</th><th>Fine given (g)</th><th>Fine balance (g)</th><th>₹ balance to pay</th></tr></thead><tbody>'+cfRow+
   list.map(e=>{fb+=pureDue(e)-fineOut(e);mb+=amtDue(e)-paidOf(e);
     return '<tr data-act="editEntry" data-id="'+esc(e.id)+'" tabindex="0"><td>'+nice(e.date)+'</td>'+itemCell(e)+'<td>'+gw(e.gross)+'</td><td>'+gw(e.otherWt)+'</td><td>'+gw(e.net)+'</td><td>'+(num(e.net)&&num(e.purity)?esc(e.purity):'')+'</td>'+labCell(e)+'<td class="due">'+gw(pureDue(e))+'</td><td class="due">'+rsb(amtDue(e))+rcNote(e)+'</td><td class="paid">'+rsb(e.cashGiven)+'</td><td class="paid">'+rtgsCell(e)+'</td><td class="paid">'+givenGold(e)+'</td><td><b>'+g3(fb)+'</b></td><td><b>'+rs(mb)+'</b></td></tr>'}).join('')+
-  '</tbody><tfoot><tr><td colspan="2">Totals</td><td>'+g3(t.gross)+'</td><td>'+g3(t.otherWt)+'</td><td>'+g3(t.net)+'</td><td></td><td></td><td>'+g3(t.pure)+'</td><td>'+rs(t.amt)+'</td><td>'+rs(t.cashGiven)+'</td><td>'+rs(t.rtgsGiven)+'</td><td>'+g3(t.pureGiven)+'</td><td>'+g3(t.pureBal)+'</td><td>'+rs(t.amtBal)+'</td></tr></tfoot></table></div>'
+  '</tbody><tfoot><tr><td colspan="2">Totals</td><td>'+g3(t.gross)+'</td><td>'+g3(t.otherWt)+'</td><td>'+g3(t.net)+'</td><td></td><td></td><td>'+g3(t.cfFine+t.pure)+'</td><td>'+rs(t.cfAmt+t.amt)+'</td><td>'+rs(t.cashGiven)+'</td><td>'+rs(t.rtgsGiven)+'</td><td>'+g3(t.pureGiven)+'</td><td>'+g3(t.pureBal)+'</td><td>'+rs(t.amtBal)+'</td></tr></tfoot></table></div>'
   :'<div class="empty">No entries for '+esc(k.name)+' yet.</div>')+'</div>';
 }
 
@@ -297,6 +300,8 @@ function karigarDlg(k){
   '<label class="f">Other charge name<input id="kf_ol" name="otherLabel" placeholder="e.g. Stone setting, hallmark" value="'+esc(k.otherLabel==null||k.otherLabel===0?'':k.otherLabel)+'"></label>'+
   '<label class="f">Other charge, flat ₹<input id="kf_or" name="otherRate" type="number" min="0" step="0.01" inputmode="decimal" value="'+esc(k.otherRate==null||k.otherRate===0?'':k.otherRate)+'"></label>'+
   '<label class="f">Usually settles fine gold by<select id="kf_rc" name="rateCut"><option value="">Gold given</option><option value="1"'+(k.rateCut?' selected':'')+'>Gold rate cut</option></select></label>'+
+  '<label class="f">Carry forward metal (fine g)<input id="kf_cff" name="cfFine" type="number" step="0.001" inputmode="decimal" placeholder="old balance of gold" value="'+esc(num(k.cfFine)?k.cfFine:'')+'"><span class="hint">Added to fine gold to give</span></label>'+
+  '<label class="f">Carry forward cash (₹)<input id="kf_cfa" name="cfAmt" type="number" step="1" inputmode="decimal" placeholder="old balance of cash" value="'+esc(num(k.cfAmt)?k.cfAmt:'')+'"><span class="hint">Added to ₹ to pay</span></label>'+
   '<label class="f wide">Notes<input id="kf_notes" name="notes" placeholder="e.g. bangles and chains, Zaveri Bazaar" value="'+esc(k.notes)+'"></label></fieldset>'+
   '<div id="kDel"></div><div class="acts" style="margin-top:12px">'+(k.id?'<button type="button" class="btn danger" data-act="askDelK" data-id="'+esc(k.id)+'">Delete</button>':'')+'<button class="btn primary">Save</button></div></form>');
   showBasis($('#kf_b'));
@@ -325,6 +330,7 @@ function entryDlg(e,kid){
   '<label class="f" data-s>Flat when a piece is below (g)<input id="ef_sl" name="slabLimit" type="number" min="0" step="0.001" inputmode="decimal" value="'+v('slabLimit')+'"></label>'+
   '<label class="f">Other charge name<input id="ef_ol" name="otherLabel" placeholder="e.g. Stone setting, hallmark" value="'+v('otherLabel')+'"></label>'+
   '<label class="f">Other charge, flat ₹<input id="ef_or" name="otherRate" type="number" min="0" step="0.01" inputmode="decimal" value="'+v('otherRate')+'"></label>'+
+  '<label class="f">Cash to give (₹)<input id="ef_xc" name="extraCash" type="number" min="0" step="1" inputmode="decimal" placeholder="repair, etc." value="'+v('extraCash')+'"><span class="hint">Repair or other work, no metal needed</span></label>'+
   '<div class="calc"><div><small id="cPureL">Fine gold to give = net × (purity + wastage)</small><b id="cPure">0.000 g</b></div><div><small id="cCashL">Amount to give</small><b id="cCash">₹0</b></div></div></fieldset>'+
   '<fieldset style="margin-top:12px"><legend>Given by firm to karigar</legend>'+
   '<label class="f">Cash given (₹)<input id="ef_cg" name="cashGiven" type="number" min="0" step="1" inputmode="decimal" value="'+v('cashGiven')+'"></label>'+
@@ -355,7 +361,7 @@ function kDefaults(id){const k=S.karigars.find(x=>x.id===id);if(!k)return{basis:
 function showBasis(sel){if(!sel)return;const f=sel.closest('form'),b=sel.value;f.querySelector('[data-w]').hidden=!useW(b);f.querySelector('[data-m]').hidden=!useM(b);f.querySelectorAll('[data-s]').forEach(x=>x.hidden=b!=='slab');f.querySelector('[data-ml]').textContent=b==='slab'?'₹ per gram (at or above the limit)':'Making ₹ per gram';}
 function formData(f){const o={};new FormData(f).forEach((v,k)=>o[k]=String(v).trim());
   if(f.querySelector('#rtgsRows')){o.rtgsList=[...f.querySelectorAll('#rtgsRows .rrow')].map(r=>{const g=k=>r.querySelector('[data-k="'+k+'"]').value.trim();return{date:g('date')||o.date,amt:num(g('amt')),ref:g('ref')}}).filter(r=>r.amt>0);o.rtgsGiven=String(o.rtgsList.reduce((a,r)=>a+r.amt,0));o.rtgsRef=o.rtgsList.map(r=>r.ref).filter(Boolean).join(', ')}if(o.basis){if(!useW(o.basis))o.wastage='';if(!useM(o.basis))o.makingRate='';if(o.basis!=='slab'){o.flatRate='';o.slabLimit=''}o.makingType=o.basis==='slab'?'slab':'gram'}return o}
-function calc(){const f=$('#ef');if(!f)return;const d=formData(f);$('#cPure').textContent=g3(pureDue(d))+' g';$('#cCash').textContent=rs(amtDue(d));$('#cCashL').textContent='Amount to give = '+(labourAmt(d)||!rcAmt(d)?'labour '+rs(labourAmt(d)):'')+(otherAmt(d)?' + '+(d.otherLabel||'other')+' '+rs(otherAmt(d)):'')+(rcAmt(d)?(labourAmt(d)?' + ':'')+'rate cut '+rs(rcAmt(d)):'')+(d.basis==='slab'&&num(d.net)?(isFlat(d)?' (flat, below '+lim(d)+' g)':' (per gram, '+lim(d)+' g or more)'):'');$('#cGiven').textContent=g3(pureGiven(d))+' g';if($('#rtgsTot'))$('#rtgsTot').textContent=d.rtgsList.length>1?'Total '+rs(d.rtgsGiven)+' in '+d.rtgsList.length+' payments':'';$('#cRc').textContent=rs(rcAmt(d))+(num(d.rcFine)?' ('+g3(d.rcFine)+' g × '+rs(d.rcRate)+' + '+num(d.rcGst)+'%)':'');S.draft={id:f.dataset.id,data:d}}
+function calc(){const f=$('#ef');if(!f)return;const d=formData(f);$('#cPure').textContent=g3(pureDue(d))+' g';$('#cCash').textContent=rs(amtDue(d));$('#cCashL').textContent='Amount to give = '+(labourAmt(d)||!(rcAmt(d)||extraAmt(d))?'labour '+rs(labourAmt(d)):'')+(otherAmt(d)?' + '+(d.otherLabel||'other')+' '+rs(otherAmt(d)):'')+(extraAmt(d)?(labourAmt(d)||otherAmt(d)?' + ':'')+'cash to give '+rs(extraAmt(d)):'')+(rcAmt(d)?(labourAmt(d)?' + ':'')+'rate cut '+rs(rcAmt(d)):'')+(d.basis==='slab'&&num(d.net)?(isFlat(d)?' (flat, below '+lim(d)+' g)':' (per gram, '+lim(d)+' g or more)'):'');$('#cGiven').textContent=g3(pureGiven(d))+' g';if($('#rtgsTot'))$('#rtgsTot').textContent=d.rtgsList.length>1?'Total '+rs(d.rtgsGiven)+' in '+d.rtgsList.length+' payments':'';$('#cRc').textContent=rs(rcAmt(d))+(num(d.rcFine)?' ('+g3(d.rcFine)+' g × '+rs(d.rcRate)+' + '+num(d.rcGst)+'%)':'');S.draft={id:f.dataset.id,data:d}}
 
 async function saveEntry(f,next){
   const d=formData(f),id=f.dataset.id;
@@ -363,10 +369,10 @@ async function saveEntry(f,next){
   if(!d.karigarId&&!d.karigarName){toast('Type the karigar name');return}
   if(num(d.otherWt)>num(d.gross)){toast('Other weight is more than gross weight. Check the numbers.');return}
   if(num(d.net)>num(d.gross)&&num(d.gross)){toast('Net weight is more than gross weight. Check the numbers.');return}
-  if(!(num(d.net)||num(d.gross)||num(d.cashGiven)||num(d.rtgsGiven)||num(d.givenWt)||num(d.makingRate)||num(d.otherRate)||num(d.rcFine))){toast('Enter at least a weight, a charge, or cash, RTGS or gold given');return}
+  if(!(num(d.net)||num(d.gross)||num(d.cashGiven)||num(d.rtgsGiven)||num(d.givenWt)||num(d.makingRate)||num(d.otherRate)||num(d.extraCash)||num(d.rcFine))){toast('Enter at least a weight, a charge, or cash, RTGS or gold given');return}
   if(!d.karigarId){const ref=col('karigars').doc();const kd={wastages:num(d.wastage)?[num(d.wastage)]:[],name:normName(d.karigarName,true),phone:'',notes:'',payMode:d.payMode==='rtgs'?'rtgs':'cash',otherLabel:d.otherLabel,otherRate:num(d.otherRate),otherType:d.otherType||'pc',basis:d.basis,wastage:num(d.wastage),makingRate:num(d.makingRate),flatRate:num(d.flatRate),slabLimit:d.basis==='slab'?lim(d):3.5,createdAt:new Date().toISOString()};
     if(!(await w(()=>ref.set(kd))))return;d.karigarId=ref.id;toast('New ledger opened for '+kd.name)}
-  const data={date:d.date,karigarId:d.karigarId,item:d.item,pcs:d.pcs,gross:num(d.gross),otherWt:num(d.otherWt),net:num(d.net),purity:num(d.purity),basis:d.basis,wastage:num(d.wastage),makingRate:num(d.makingRate),makingType:d.makingType,flatRate:num(d.flatRate),slabLimit:d.basis==='slab'?lim(d):'',payMode:d.payMode==='rtgs'?'rtgs':'cash',otherLabel:d.otherLabel,otherRate:num(d.otherRate),otherType:d.otherType||'pc',cashGiven:num(d.cashGiven),rtgsGiven:num(d.rtgsGiven),rtgsList:d.rtgsList||[],rtgsRef:d.rtgsRef||'',givenWt:num(d.givenWt),givenPurity:num(d.givenPurity),rcFine:num(d.rcFine),rcRate:num(d.rcRate),rcGst:num(d.rcFine)?num(d.rcGst):'',notes:d.notes};
+  const data={date:d.date,karigarId:d.karigarId,item:d.item,pcs:d.pcs,gross:num(d.gross),otherWt:num(d.otherWt),net:num(d.net),purity:num(d.purity),basis:d.basis,wastage:num(d.wastage),makingRate:num(d.makingRate),makingType:d.makingType,flatRate:num(d.flatRate),slabLimit:d.basis==='slab'?lim(d):'',payMode:d.payMode==='rtgs'?'rtgs':'cash',otherLabel:d.otherLabel,otherRate:num(d.otherRate),otherType:d.otherType||'pc',extraCash:num(d.extraCash),cashGiven:num(d.cashGiven),rtgsGiven:num(d.rtgsGiven),rtgsList:d.rtgsList||[],rtgsRef:d.rtgsRef||'',givenWt:num(d.givenWt),givenPurity:num(d.givenPurity),rcFine:num(d.rcFine),rcRate:num(d.rcRate),rcGst:num(d.rcFine)?num(d.rcGst):'',notes:d.notes};
   if(num(d.rcFine)&&!num(d.rcRate)){toast('Enter the gold rate for the rate cut');return}
   data.rcAmt=Math.round(rcAmt(data)*100)/100;
   data.pureGiven=Math.round(pureGiven(data)*1000)/1000;
@@ -377,14 +383,15 @@ async function saveEntry(f,next){
   if(next)entryDlg({date:data.date,karigarId:data.karigarId,purity:String(data.purity||'91.6'),basis:data.basis,wastage:data.wastage?String(data.wastage):'',makingRate:data.makingRate?String(data.makingRate):'',flatRate:data.flatRate?String(data.flatRate):'',slabLimit:String(data.slabLimit||'3.5'),givenPurity:String(data.givenPurity||'99.5'),payMode:data.payMode,otherLabel:data.otherLabel,otherRate:data.otherRate?String(data.otherRate):'',otherType:data.otherType});else closeDlg();
 }
 
-async function exportCsv(only,label){
+async function exportCsv(only,label,kid){
   const q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
-  const list=only?only.slice().sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0):filtered(),t=totals(list);
-  const rows=[['Date','Karigar','Item','Pieces','Gross wt (g)','Other wt (g)','Net wt (g)','Purity %','Labour basis','Wastage %','Labour charged','Labour (Rs)','Other charge','Other (Rs)','Fine gold to give (g)','Amount to give (Rs)','Cash given (Rs)','RTGS given (Rs)','RTGS details','Gold given wt (g)','Gold given purity %','Fine gold given (g)','Rate cut fine (g)','Rate cut rate (Rs/g)','Rate cut GST %','Rate cut bill (Rs)','Note']];
-  list.forEach(e=>rows.push([e.date,kName(e.karigarId),e.item,e.pcs,num(e.gross).toFixed(3),num(e.otherWt).toFixed(3),num(e.net).toFixed(3),num(e.net)?e.purity:'',num(e.net)||labourAmt(e)?BASIS[basisOf(e)]:'',num(e.net)&&num(e.wastage)?num(e.wastage):'',num(e.net)||labourAmt(e)?rowLabour(e):'',Math.round(labourAmt(e)),otherText(e),Math.round(otherAmt(e)),pureDue(e).toFixed(3),Math.round(amtDue(e)),num(e.cashGiven),num(e.rtgsGiven),rtgsOf(e).map(r=>r.date+' Rs'+Math.round(r.amt)+(r.ref?' '+r.ref:'')).join('; '),num(e.givenWt||e.pureGiven)?num(e.givenWt||e.pureGiven).toFixed(3):'',num(e.givenWt)?e.givenPurity:(num(e.pureGiven)?100:''),pureGiven(e).toFixed(3),num(e.rcFine)?num(e.rcFine).toFixed(3):'',num(e.rcFine)?num(e.rcRate):'',num(e.rcFine)?num(e.rcGst):'',num(e.rcFine)?Math.round(rcAmt(e)):'',e.notes]));
+  const list=only?only.slice().sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0):filtered(),t=totals(list,kid?[kid]:(only?[]:(S.fk?[S.fk]:S.karigars.map(k=>k.id))));
+  const rows=[['Date','Karigar','Item','Pieces','Gross wt (g)','Other wt (g)','Net wt (g)','Purity %','Labour basis','Wastage %','Labour charged','Labour (Rs)','Other charge','Other (Rs)','Cash to give (Rs)','Fine gold to give (g)','Amount to give (Rs)','Cash given (Rs)','RTGS given (Rs)','RTGS details','Gold given wt (g)','Gold given purity %','Fine gold given (g)','Rate cut fine (g)','Rate cut rate (Rs/g)','Rate cut GST %','Rate cut bill (Rs)','Note']];
+  list.forEach(e=>rows.push([e.date,kName(e.karigarId),e.item,e.pcs,num(e.gross).toFixed(3),num(e.otherWt).toFixed(3),num(e.net).toFixed(3),num(e.net)?e.purity:'',num(e.net)||labourAmt(e)?BASIS[basisOf(e)]:'',num(e.net)&&num(e.wastage)?num(e.wastage):'',num(e.net)||labourAmt(e)?rowLabour(e):'',Math.round(labourAmt(e)),otherText(e),Math.round(otherAmt(e)),extraAmt(e)?Math.round(extraAmt(e)):'',pureDue(e).toFixed(3),Math.round(amtDue(e)),num(e.cashGiven),num(e.rtgsGiven),rtgsOf(e).map(r=>r.date+' Rs'+Math.round(r.amt)+(r.ref?' '+r.ref:'')).join('; '),num(e.givenWt||e.pureGiven)?num(e.givenWt||e.pureGiven).toFixed(3):'',num(e.givenWt)?e.givenPurity:(num(e.pureGiven)?100:''),pureGiven(e).toFixed(3),num(e.rcFine)?num(e.rcFine).toFixed(3):'',num(e.rcFine)?num(e.rcRate):'',num(e.rcFine)?num(e.rcGst):'',num(e.rcFine)?Math.round(rcAmt(e)):'',e.notes]));
   const blank=n=>Array(n).fill('');
-  rows.push(['Totals',...blank(3),t.gross.toFixed(3),t.otherWt.toFixed(3),t.net.toFixed(3),...blank(6),Math.round(t.other),t.pure.toFixed(3),Math.round(t.amt),Math.round(t.cashGiven),Math.round(t.rtgsGiven),'','','',(t.pureGiven-t.rcFine).toFixed(3),t.rcFine.toFixed(3),'','',Math.round(t.rc),'']);
-  rows.push(['Balance to give',...blank(13),t.pureBal.toFixed(3),Math.round(t.amtBal)+' (after cash + RTGS paid)',...blank(11)]);
+  rows.push(['Totals',...blank(3),t.gross.toFixed(3),t.otherWt.toFixed(3),t.net.toFixed(3),...blank(6),Math.round(t.other),Math.round(t.extra),t.pure.toFixed(3),Math.round(t.amt),Math.round(t.cashGiven),Math.round(t.rtgsGiven),'','','',(t.pureGiven-t.rcFine).toFixed(3),t.rcFine.toFixed(3),'','',Math.round(t.rc),'']);
+  if(t.cfFine||t.cfAmt)rows.splice(1,0,['Carry forward (opening balance)',...blank(14),t.cfFine.toFixed(3),Math.round(t.cfAmt),...blank(11)]);
+  rows.push(['Balance to give',...blank(14),t.pureBal.toFixed(3),Math.round(t.amtBal)+' (after cash + RTGS paid)',...blank(11)]);
   try{saveFile({filename:(label?label.replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'-')+'-ledger-':'karigar-ledger-')+todayISO()+'.csv',data:'\ufeff'+rows.map(r=>r.map(q).join(',')).join('\r\n')})}catch(e){if(!e||e.code!=='declined')toast('Download is not available here.')}
 }
 
@@ -400,14 +407,14 @@ document.addEventListener('click',async ev=>{
   else if(a==='pur'){$('#ef_pur').value=b.dataset.v;calc()}
   else if(a==='gpur'){$('#ef_gp').value=b.dataset.v;calc()}
   else if(a==='rcAll'){const kid=$('#ef_k').value,eid=$('#ef').dataset.id;if(!kid){toast('Type the karigar name first');return}
-    const others=totals(S.entries.filter(x=>x.karigarId===kid&&x.id!==eid)),d=formData($('#ef'));$('#ef_rcf').value=Math.max(0,Math.round((others.pureBal+pureDue(d)-pureGiven(d))*1000)/1000);calc()}
+    const others=totals(S.entries.filter(x=>x.karigarId===kid&&x.id!==eid),[kid]),d=formData($('#ef'));$('#ef_rcf').value=Math.max(0,Math.round((others.pureBal+pureDue(d)-pureGiven(d))*1000)/1000);calc()}
   else if(a==='addRtgs'){$('#rtgsRows').insertAdjacentHTML('beforeend',rtgsRow({date:todayISO()}));$('#rtgsRows .rrow:last-child input[data-k="amt"]').focus()}
   else if(a==='delRtgs'){const rows=$('#rtgsRows');b.closest('.rrow').remove();if(!rows.children.length)rows.insertAdjacentHTML('beforeend',rtgsRow({date:todayISO()}));calc()}
   else if(a==='wpick'){$('#ef_w').value=b.dataset.v;calc();wChips()}
   else if(a==='saveNext'){b.disabled=true;await saveEntry($('#ef'),true);b.disabled=false}
   else if(a==='showK'){S.fk=id;setTab('ledger')}
   else if(a==='openAcct'){S.acct=id;setTab('account');scrollTo(0,0)}
-  else if(a==='exportAcct')exportCsv(S.entries.filter(e=>e.karigarId===S.acct),kName(S.acct));
+  else if(a==='exportAcct')exportCsv(S.entries.filter(e=>e.karigarId===S.acct),kName(S.acct),S.acct);
   else if(a==='clearF'){S.fk=S.from=S.to=S.q='';$('#view').innerHTML='';render()}
   else if(a==='export')exportCsv();
   else if(a==='askDelE')$('#eDel').innerHTML='<div class="note"><span>Delete this entry? This cannot be undone.</span><button type="button" class="btn small danger" data-act="delE" data-id="'+esc(id)+'">Yes, delete</button></div>';
@@ -442,7 +449,7 @@ document.addEventListener('submit',async ev=>{
       if(!d.name){toast('Enter a name');return}
       if(S.karigars.some(k=>k.id!==id&&k.name.toLowerCase()===d.name.toLowerCase())){toast(d.name+' is already in the list');return}
       const wl=parseW(d.wastages);d.wastage=wl[0]||0;
-      const data={rateCut:d.rateCut==='1',wastages:useW(d.basis)?wl:[],name:d.name,phone:d.phone,notes:d.notes,payMode:d.payMode==='rtgs'?'rtgs':'cash',otherLabel:d.otherLabel,otherRate:num(d.otherRate),otherType:d.otherType||'pc',basis:d.basis,wastage:useW(d.basis)?num(d.wastage):0,makingRate:useM(d.basis)?num(d.makingRate):0,flatRate:d.basis==='slab'?num(d.flatRate):0,slabLimit:d.basis==='slab'?lim(d):3.5};
+      const data={cfFine:num(d.cfFine),cfAmt:num(d.cfAmt),rateCut:d.rateCut==='1',wastages:useW(d.basis)?wl:[],name:d.name,phone:d.phone,notes:d.notes,payMode:d.payMode==='rtgs'?'rtgs':'cash',otherLabel:d.otherLabel,otherRate:num(d.otherRate),otherType:d.otherType||'pc',basis:d.basis,wastage:useW(d.basis)?num(d.wastage):0,makingRate:useM(d.basis)?num(d.makingRate):0,flatRate:d.basis==='slab'?num(d.flatRate):0,slabLimit:d.basis==='slab'?lim(d):3.5};
       if(id?await w(()=>col('karigars').doc(id).update(data)):await w(()=>col('karigars').doc().set(Object.assign({createdAt:new Date().toISOString()},data)))){closeDlg();toast(id?'Saved':d.name+' added')}
     }
   }finally{if(btn&&document.body.contains(btn))btn.disabled=false}
