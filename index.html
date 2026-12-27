@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>JMM Karigar Ledger</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -65,6 +65,9 @@ button,input,select{font:inherit;color:inherit}
 .toolbar label{display:flex;flex-direction:column;gap:3px;font-size:12.5px;font-weight:600;color:var(--muted)}
 .toolbar .grow{flex:1 1 200px}
 input,select{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 10px;width:100%;font-size:16px;min-height:40px}
+h2.sec{font-size:15px;margin:4px 0 8px;letter-spacing:.04em;text-transform:uppercase;color:var(--accent,inherit)}
+.baltbl{margin-bottom:18px}
+.baltbl td:first-child{text-align:left;font-weight:600}
 .scroll{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
 table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
 th,td{padding:8px 10px;text-align:right;border-top:1px solid var(--line);white-space:nowrap}
@@ -242,7 +245,7 @@ function filtered(){
 function vLedger(){
   if(!$('#ledgerBody')){
     $('#view').innerHTML='<div class="stats" id="stats"></div>'+
-    '<div class="toolbar"><label class="grow">Karigar<select id="fk"></select></label><label>From<input type="date" id="ffrom"></label><label>To<input type="date" id="fto"></label><label class="grow">Search item or note<input type="search" id="fq" placeholder="e.g. bangle"></label><button class="btn" data-act="clearF">Clear</button><button class="btn" data-act="export" id="expBtn">Download CSV</button></div>'+
+    '<h2 class="sec">Balance by karigar</h2><div id="balBody"></div><h2 class="sec">All entries</h2>'+'<div class="toolbar"><label class="grow">Karigar<select id="fk"></select></label><label>From<input type="date" id="ffrom"></label><label>To<input type="date" id="fto"></label><label class="grow">Search item or note<input type="search" id="fq" placeholder="e.g. bangle"></label><button class="btn" data-act="clearF">Clear</button><button class="btn" data-act="export" id="expBtn">Download CSV</button></div>'+
     '<div id="ledgerBody"></div>';
     $('#ffrom').value=S.from;$('#fto').value=S.to;$('#fq').value=S.q;
     $('#expBtn').hidden=!dl;
@@ -252,12 +255,22 @@ function vLedger(){
   const list=filtered(),t=totals(list,S.fk?[S.fk]:S.karigars.map(k=>k.id));
   const who=', '+(S.fk?esc(kName(S.fk)):'all karigars');
   $('#stats').innerHTML=statRow(t,who,'<div class="stat"><b>'+g3(t.net)+' g</b><span>Net weight received · '+t.n+' entries</span></div>');
+  $('#balBody').innerHTML=balTable();
   if(!S.karigars.length&&!S.entries.length){$('#ledgerBody').innerHTML='<div class="empty">No entries yet. Tap New entry and type a karigar name. A ledger is opened for each new name.</div>';return}
   if(!list.length){$('#ledgerBody').innerHTML='<div class="empty">'+(S.entries.length?'No entries match these filters.':'No entries yet. Tap New entry when ornaments come in or when you give gold, cash or RTGS.')+'</div>';return}
   $('#ledgerBody').innerHTML='<div class="scroll"><table><thead><tr><th>Date</th><th>Karigar</th><th>Item</th><th>Gross wt (g)</th><th>Other wt (g)</th><th>Net wt (g)</th><th>Purity %</th><th class="lab">Labour and other charges</th><th>Fine gold to give (g)</th><th>Amount to give</th><th>Cash given</th><th>RTGS given</th><th>Fine gold given (g)</th></tr></thead><tbody>'+
     list.map(e=>'<tr data-act="editEntry" data-id="'+esc(e.id)+'" tabindex="0"><td>'+nice(e.date)+'</td><td>'+esc(kName(e.karigarId))+'</td>'+itemCell(e)+'<td>'+gw(e.gross)+'</td><td>'+gw(e.otherWt)+'</td><td>'+gw(e.net)+'</td><td>'+(num(e.net)&&num(e.purity)?esc(e.purity):'')+'</td>'+labCell(e)+'<td class="due">'+gw(pureDue(e))+'</td><td class="due">'+rsb(amtDue(e))+rcNote(e)+'</td><td class="paid">'+rsb(e.cashGiven)+'</td><td class="paid">'+rtgsCell(e)+'</td><td class="paid">'+givenGold(e)+'</td></tr>').join('')+
     '</tbody><tfoot><tr><td colspan="3">Totals</td><td>'+g3(t.gross)+'</td><td>'+g3(t.otherWt)+'</td><td>'+g3(t.net)+'</td><td></td><td></td><td>'+g3(t.pure)+'</td><td>'+rs(t.amt)+'</td><td>'+rs(t.cashGiven)+'</td><td>'+rs(t.rtgsGiven)+'</td><td>'+g3(t.pureGiven)+'</td></tr>'+
     '<tr><td colspan="13" style="text-align:left">Balance still to give: '+g3(t.pureBal)+' g fine gold · '+rs(t.amtBal)+' to pay ('+(t.cfFine||t.cfAmt?'carry forward '+g3(t.cfFine)+' g and '+rs(t.cfAmt)+' + ':'')+rs(t.amt)+' due − '+rs(t.cashGiven)+' cash − '+rs(t.rtgsGiven)+' RTGS)</td></tr></tfoot></table></div>';
+}
+function balTable(){
+  const ks=S.karigars.slice().sort((a,b)=>a.name.localeCompare(b.name));
+  if(!ks.length)return '<div class="empty">No karigars yet.</div>';
+  const rows=ks.map(k=>({k:k,t:totals(S.entries.filter(e=>e.karigarId===k.id),[k.id])}));
+  const all=totals(S.entries,ks.map(k=>k.id));
+  return '<div class="scroll baltbl"><table><thead><tr><th>Karigar</th><th>Entries</th><th>Fine gold still to give (g)</th><th>₹ still to pay</th></tr></thead><tbody>'+
+    rows.map(r=>'<tr data-act="openAcct" data-id="'+esc(r.k.id)+'" tabindex="0"><td>'+esc(r.k.name)+'</td><td>'+r.t.n+'</td><td class="due">'+g3(r.t.pureBal)+'</td><td class="due">'+rs(r.t.amtBal)+'</td></tr>').join('')+
+    '</tbody><tfoot><tr><td>Total ('+ks.length+' karigars)</td><td>'+all.n+'</td><td>'+g3(all.pureBal)+'</td><td>'+rs(all.amtBal)+'</td></tr></tfoot></table></div>';
 }
 function vKarigars(){
   const ks=S.karigars.slice().sort((a,b)=>a.name.localeCompare(b.name));
